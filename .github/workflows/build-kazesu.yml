@@ -2,8 +2,8 @@ name: Build fogos kernel with KazeSU built-in
 
 # Parallel workflow. The existing build-bakasu.yml / build-sukisu-nova.yml
 # are NOT modified.
-# Variant: KazeSU v1.0.1, CONFIG_KSU + CONFIG_KSU_MANUAL_SU,
-# CONFIG_KPM off, no SUSFS kernel patch, tracepoint hook (KPROBES).
+# Variant: KazeSU v1.0.1, CONFIG_KSU + CONFIG_KSU_MANUAL_SU + CONFIG_KPM,
+# no SUSFS kernel patch (not implemented in KazeSU v1.0.1), tracepoint hook (KPROBES).
 #
 # FLASHING - same rules as the other fogos kernels:
 #   MBM-3.0 "Preflash validation failed" only fires when the kernel inside the
@@ -269,7 +269,7 @@ jobs:
       # --------------------------------------------- gate 1: config (seconds)
       # Everything here is text processing. A stale KSU option or a missing
       # prerequisite must fail before the compile, not after an hour.
-      - name: Write root-only config fragment (no SUSFS, tracepoint hook)
+      - name: Write config fragment (KPM on, no SUSFS, tracepoint hook)
         working-directory: kernel_ws
         run: |
           set -euo pipefail
@@ -298,10 +298,10 @@ jobs:
           sed -i -E '/^CONFIG_(KSU|KPM|KSU_MANUAL_HOOK|KSU_SUSFS)/d' "$F"
           {
             echo ""
-            echo "# KazeSU: root only, tracepoint hook (KPROBES is set in blair_GKI)"
+            echo "# KazeSU: KSU + KPM, tracepoint hook (KPROBES is set in blair_GKI)"
             echo "CONFIG_KSU=y"
             echo "CONFIG_KSU_MANUAL_SU=y"
-            echo "# CONFIG_KPM is not set"
+            echo "CONFIG_KPM=y"
             echo ""
             echo "# CONFIG_WERROR is not set"
             echo "# CONFIG_MODULE_SIG_PROTECT is not set"
@@ -409,7 +409,7 @@ jobs:
           fi
           echo "OK: no compiler errors in build log"
 
-      - name: Assert root-only KSU config made it into final .config
+      - name: Assert KSU/KPM config made it into final .config
         working-directory: kernel_ws
         run: |
           set -euo pipefail
@@ -428,13 +428,14 @@ jobs:
             || { echo "::error::CONFIG_KPROBES=y absent - KazeSU hook cannot work"; exit 1; }
           grep -q '^CONFIG_EXT4_FS=y' "$CFG" \
             || { echo "::error::CONFIG_EXT4_FS=y absent - KazeSU Kconfig dependency unmet"; exit 1; }
-          if grep -q '^CONFIG_KPM=y' "$CFG"; then
-            echo "::error::CONFIG_KPM=y - root-only build must have KPM off"; exit 1
-          fi
+          grep -q '^CONFIG_KPM=y' "$CFG" \
+            || { echo "::error::CONFIG_KPM=y absent - KPM not built in"; exit 1; }
+          grep -q '^CONFIG_KALLSYMS_ALL=y' "$CFG" \
+            || { echo "::error::CONFIG_KALLSYMS_ALL=y absent - KPM depends on it"; exit 1; }
           if grep -qE '^CONFIG_(KSU_MANUAL_HOOK|KSU_SUSFS)=y' "$CFG"; then
             echo "::error::KSU_MANUAL_HOOK/KSU_SUSFS leaked into root-only config"; exit 1
           fi
-          echo "OK: KSU + manual su + tracepoint hook on, KPM/SUSFS/manual-hook off"
+          echo "OK: KSU + manual su + tracepoint hook + KPM on, SUSFS/manual-hook off"
 
           if grep -q '^CONFIG_MODULE_SIG_PROTECT=y' "$CFG"; then
             echo "::error::MODULE_SIG_PROTECT=y - vendor modules fail with EPERM"; exit 1

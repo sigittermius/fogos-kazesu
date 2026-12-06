@@ -8,7 +8,7 @@ Workflow lama `build-bakasu.yml` dan `build-sukisu-nova.yml` **tidak diubah**.
 - Sumber root: **KazeSU `v1.0.1`**, commit pin
   `3dbb958ac3a1f6209391bcce8d5eb8c9712a12e3`
 - Config: `CONFIG_KSU=y`, `CONFIG_KSU_MANUAL_SU=y`
-- `CONFIG_KPM` **off**, tanpa SUSFS, tanpa `CONFIG_KSU_MANUAL_HOOK`
+- `CONFIG_KPM=y` (KPM aktif), tanpa SUSFS, tanpa `CONFIG_KSU_MANUAL_HOOK`
 - Hook memakai tracepoint GKI 2.0 (`CONFIG_KPROBES`, `CONFIG_EXT4_FS`) —
   dipilih otomatis oleh Kconfig KazeSU, bukan manual hook
 - Output: `boot-kazesu.img` (artifact `fogos-kazesu`), kernel di-pad
@@ -37,7 +37,7 @@ collector error, ccache, dan ramdisk stock byte-per-byte lewat `repack_boot.py`.
   fragment config ditulis terakhir (`moto-blair-fogos.config` menang).
 - **Gerbang 2** (setelah compile): error di `build.log` dikumpulkan semua,
   `.config` final diverifikasi (`KSU`, `KSU_MANUAL_SU`, `TRACEPOINT_HOOK`,
-  tanpa KPM/SUSFS), `drivers/kernelsu/built-in.a` tidak kosong dan simbol
+  `KPM`, `KALLSYMS_ALL`, tanpa SUSFS), `drivers/kernelsu/built-in.a` tidak kosong dan simbol
   `kernelsu_init` ada di `vmlinux`, vermagic dicek.
 
 ## Cara flash (WAJIB dibaca — fogos / MBM-3.0)
@@ -162,8 +162,11 @@ Perkiraan: repo sync ~10 GB, compile ~1,5–3 jam. Timeout 355 menit.
 
 ## Catatan
 
-- `CONFIG_KPM` dan SUSFS belum diaktifkan di varian pertama ini: KazeSU
-  `v1.0.1` belum punya `CONFIG_KSU_SUSFS` di kernel. Varian KPM/SUSFS
-  menyusul setelah build pertama terbukti boot.
+- **KPM aktif** (`CONFIG_KPM=y`); kernel ROM sudah punya `KALLSYMS_ALL=y`.
+- **SUSFS belum bisa masuk:** KazeSU `v1.0.1` tidak mengimplementasikan SUSFS di
+  kernel (tidak ada `CONFIG_KSU_SUSFS`). Patch `susfs4ksu` generik untuk 6.1
+  memanggil 18 simbol KSU dan hanya 8 yang tersedia di KazeSU, jadi patch itu
+  gagal link. SUSFS butuh porting khusus (menyambung ke tracepoint dispatcher
+  KazeSU), bukan sekadar mengaktifkan config.
 - `MODULE_SIG_PROTECT` dimatikan karena modul vendor di `vendor_dlkm` ditandatangani
   kunci lain; kalau tidak dimatikan, Wi-Fi/Bluetooth mati (`-EPERM`).
