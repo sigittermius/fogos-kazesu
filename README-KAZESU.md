@@ -8,7 +8,11 @@ Workflow lama `build-bakasu.yml` dan `build-sukisu-nova.yml` **tidak diubah**.
 - Sumber root: **KazeSU `v1.0.1`**, commit pin
   `3dbb958ac3a1f6209391bcce8d5eb8c9712a12e3`
 - Config: `CONFIG_KSU=y`, `CONFIG_KSU_MANUAL_SU=y`
-- `CONFIG_KPM=y` (KPM aktif), tanpa SUSFS, tanpa `CONFIG_KSU_MANUAL_HOOK`
+- `CONFIG_KPM=y` **dan KernelPatch (`kpimg`) di-inject ke `Image`** oleh
+  workflow (`kptools -p -s 123`), jadi KPM benar-benar aktif saat runtime.
+  Tanpa injeksi ini manager akan menampilkan KPM "Unsupported" walau
+  `CONFIG_KPM=y` (bridge KPM mem-probe handler `__arm64_sys_truncate` milik KP)
+- Tanpa SUSFS, tanpa `CONFIG_KSU_MANUAL_HOOK`
 - Hook memakai tracepoint GKI 2.0 (`CONFIG_KPROBES`, `CONFIG_EXT4_FS`) —
   dipilih otomatis oleh Kconfig KazeSU, bukan manual hook
 - Output: `boot-kazesu.img` (artifact `fogos-kazesu`), kernel di-pad
@@ -36,9 +40,10 @@ collector error, ccache, dan ramdisk stock byte-per-byte lewat `repack_boot.py`.
   config chain, tidak ada sisa `CONFIG_KSU_MANUAL_HOOK`/`CONFIG_KSU_SUSFS`,
   fragment config ditulis terakhir (`moto-blair-fogos.config` menang).
 - **Gerbang 2** (setelah compile): error di `build.log` dikumpulkan semua,
-  `.config` final diverifikasi (`KSU`, `KSU_MANUAL_SU`, `TRACEPOINT_HOOK`,
-  `KPM`, `KALLSYMS_ALL`, tanpa SUSFS), `drivers/kernelsu/built-in.a` tidak kosong dan simbol
-  `kernelsu_init` ada di `vmlinux`, vermagic dicek.
+  `.config` final diverifikasi (`KSU`, `KSU_MANUAL_SU`, `KPM`, `KALLSYMS_ALL`,
+  tanpa SUSFS/manual hook), `drivers/kernelsu/built-in.a` tidak kosong, simbol
+  `kernelsu_init` ada di `vmlinux`, lalu `kpimg` di-inject ke `Image` dan
+  vermagic `6.1.145-android14-0-sedona` dicek pada image final.
 
 ## Cara flash (WAJIB dibaca — fogos / MBM-3.0)
 
@@ -162,7 +167,10 @@ Perkiraan: repo sync ~10 GB, compile ~1,5–3 jam. Timeout 355 menit.
 
 ## Catatan
 
-- **KPM aktif** (`CONFIG_KPM=y`); kernel ROM sudah punya `KALLSYMS_ALL=y`.
+- **KPM aktif**: `CONFIG_KPM=y` + injeksi KernelPatch (`kpimg`, ABI v2) ke
+  `Image`; kernel ROM sudah punya `KALLSYMS_ALL=y`. Karena KP menambah ~296 KB,
+  `kernel_size` hasil build ~35,07 MB (di atas OEM 34.777.600 B) — ini tetap,
+  aman di-flash: di XT2363-9 ukuran 35.210.080 B terbukti lolos dan boot.
 - **SUSFS belum bisa masuk:** KazeSU `v1.0.1` tidak mengimplementasikan SUSFS di
   kernel (tidak ada `CONFIG_KSU_SUSFS`). Patch `susfs4ksu` generik untuk 6.1
   memanggil 18 simbol KSU dan hanya 8 yang tersedia di KazeSU, jadi patch itu

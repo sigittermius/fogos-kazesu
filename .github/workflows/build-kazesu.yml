@@ -3,6 +3,7 @@ name: Build fogos kernel with KazeSU built-in
 # Parallel workflow. The existing build-bakasu.yml / build-sukisu-nova.yml
 # are NOT modified.
 # Variant: KazeSU v1.0.1, CONFIG_KSU + CONFIG_KSU_MANUAL_SU + CONFIG_KPM,
+# KernelPatch (kpimg) injected into the Image so KPM is usable at runtime,
 # no SUSFS kernel patch (not implemented in KazeSU v1.0.1), tracepoint hook (KPROBES).
 #
 # FLASHING - same rules as the other fogos kernels:
@@ -465,6 +466,31 @@ jobs:
           fi
           echo "OK: kernelsu_init linked into vmlinux (KazeSU driver built in)"
 
+      # CONFIG_KPM only compiles KazeSU's KPM glue. The KPM bridge probes the
+      # KernelPatch handler on __arm64_sys_truncate, so kpimg must be injected
+      # into the built Image. This is the same operation the KazeSU manager
+      # performs on-device: kptools -p -s 123 -i <kernel> -k <kpimg> -o <out>.
+      - name: Inject KernelPatch into Image (KPM runtime)
+        working-directory: kernel_ws
+        env:
+          KPM_TOOLS_SHA: 4ee085a39e3c95e44c9cac7af040e83bf926e6fa
+        run: |
+          set -euo pipefail
+          BASE="https://raw.githubusercontent.com/SukiSU-Nova/SukiSU_patch/$KPM_TOOLS_SHA/kpm"
+          curl -fsSL -o "$GITHUB_WORKSPACE/kptools-linux" "$BASE/kptools-linux"
+          curl -fsSL -o "$GITHUB_WORKSPACE/kpimg" "$BASE/kpimg"
+          chmod +x "$GITHUB_WORKSPACE/kptools-linux"
+          test -s "$GITHUB_WORKSPACE/kpimg" || { echo "::error::kpimg download failed"; exit 1; }
+
+          IMG=prebuilt/FOGOS/6.1/Image
+          test -s "$IMG" || { echo "::error::no kernel Image"; exit 1; }
+          "$GITHUB_WORKSPACE/kptools-linux" -p -s 123 -i "$IMG" -k "$GITHUB_WORKSPACE/kpimg" -o "$IMG.kpm"
+          test -s "$IMG.kpm" || { echo "::error::kptools produced no output"; exit 1; }
+          mv "$IMG.kpm" "$IMG"
+          echo "--- KernelPatch-injected Image ---"
+          ls -la "$IMG"
+          strings -a "$IMG" | grep -m1 'Linux version' || true
+
       - name: Verify vermagic of produced kernel
         working-directory: kernel_ws
         run: |
@@ -528,16 +554,17 @@ jobs:
           IMG_SZ=$(stat -c%s boot-kazesu.img)
           echo "boot-kazesu.img     : $IMG_SZ bytes"
           echo "kernel_size          : $KSZ"
-          echo "kernel_size expected : $OEM_KSZ (OEM) / $STOCK_KSZ (read from boot.img)"
+          echo "kernel_size baseline : $OEM_KSZ (OEM) / $STOCK_KSZ (read from boot.img)"
           echo "ramdisk_size         : $RAMDISK_SZ"
 
-          test "$KSZ" = "$OEM_KSZ" \
-            || { echo "::error::kernel_size is $KSZ, expected $OEM_KSZ - MBM-3.0 would reject this image with 'Preflash validation failed'"; exit 1; }
-          test "$KSZ" = "$STOCK_KSZ" \
-            || { echo "::error::kernel_size $KSZ does not match the stock boot.img ($STOCK_KSZ)"; exit 1; }
+          # KernelPatch (kpimg) grows the kernel past the OEM size. MBM-3.0 only
+          # rejects images SMALLER than the OEM kernel: 34,580,992 was rejected
+          # while 34,777,600 and 35,210,080 both flashed and booted on XT2363-9.
+          test "$KSZ" -ge "$OEM_KSZ" \
+            || { echo "::error::kernel_size is $KSZ, below OEM $OEM_KSZ - MBM-3.0 would reject this image with 'Preflash validation failed'"; exit 1; }
           test "$RAMDISK_SZ" -gt 0 \
             || { echo "::error::ramdisk_size is 0 - repack produced an empty ramdisk"; exit 1; }
-          echo "OK: kernel_size equals the OEM size, image is fastboot-flashable - artifact may be uploaded"
+          echo "OK: kernel_size is at least the OEM size, image is fastboot-flashable - artifact may be uploaded"
 
       - name: Download KazeSU manager APK (arm64-v8a)
         run: |
