@@ -422,8 +422,6 @@ jobs:
             || { echo "::error::CONFIG_KSU=y absent - KazeSU not built in"; exit 1; }
           grep -q '^CONFIG_KSU_MANUAL_SU=y' "$CFG" \
             || { echo "::error::CONFIG_KSU_MANUAL_SU=y absent - not root-only"; exit 1; }
-          grep -q '^CONFIG_KSU_TRACEPOINT_HOOK=y' "$CFG" \
-            || { echo "::error::CONFIG_KSU_TRACEPOINT_HOOK=y absent - tracepoint hook not selected"; exit 1; }
           grep -q '^CONFIG_KPROBES=y' "$CFG" \
             || { echo "::error::CONFIG_KPROBES=y absent - KazeSU hook cannot work"; exit 1; }
           grep -q '^CONFIG_EXT4_FS=y' "$CFG" \
@@ -435,7 +433,10 @@ jobs:
           if grep -qE '^CONFIG_(KSU_MANUAL_HOOK|KSU_SUSFS)=y' "$CFG"; then
             echo "::error::KSU_MANUAL_HOOK/KSU_SUSFS leaked into root-only config"; exit 1
           fi
-          echo "OK: KSU + manual su + tracepoint hook + KPM on, SUSFS/manual-hook off"
+          # v1.0.1 has no KSU_TRACEPOINT_HOOK symbol at all: the tracepoint hook
+          # is the only hook shipped at this tag (the KPROBES dependency below
+          # proves the tracepoint path can work). The choice appeared later.
+          echo "OK: KSU + manual su + KPM on, SUSFS/manual-hook off"
 
           if grep -q '^CONFIG_MODULE_SIG_PROTECT=y' "$CFG"; then
             echo "::error::MODULE_SIG_PROTECT=y - vendor modules fail with EPERM"; exit 1
@@ -565,6 +566,7 @@ jobs:
           name: build-log-kazesu
           retention-days: 7
           if-no-files-found: ignore
+          include-hidden-files: true
           path: |
             kernel_ws/build.log
             kernel_ws/errors.txt
