@@ -114,7 +114,7 @@ jobs:
                  -o Acquire::Retries=5 -o Acquire::http::Pipeline-Depth=0 \
                  bc bison build-essential ccache clang-18 cpio curl \
                  device-tree-compiler flex g++-multilib gcc-multilib git gnupg \
-                 gperf libelf-dev lld-18 llvm-18 lz4 libssl-dev libxml2-utils \
+                 gperf jq libelf-dev lld-18 llvm-18 lz4 libssl-dev libxml2-utils \
                  lzop patch python3 python3-pip python-is-python3 rsync unzip zip \
                  zlib1g-dev libclang-18-dev libclang-dev dwarves libc6-dev-i386; then
               installed=1
@@ -587,4 +587,4 @@ jobs:
           name: kazesu-manager
           retention-days: 14
           if-no-files-found: ignore
-          path: ./*.apk
+          path: "*.apk"
