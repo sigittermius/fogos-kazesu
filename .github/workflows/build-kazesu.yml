@@ -4,7 +4,8 @@ name: Build fogos kernel with KazeSU built-in
 # are NOT modified.
 # Variant: KazeSU v1.0.1, CONFIG_KSU + CONFIG_KSU_MANUAL_SU + CONFIG_KPM,
 # KernelPatch (kpimg) injected into the Image so KPM is usable at runtime,
-# no SUSFS kernel patch (not implemented in KazeSU v1.0.1), tracepoint hook (KPROBES).
+# tracepoint hook (KPROBES). SUSFS is opt-in via enable_susfs (susfs/ directory,
+# KazeSU compat layer); safe subset first.
 #
 # FLASHING - same rules as the other fogos kernels:
 #   MBM-3.0 "Preflash validation failed" only fires when the kernel inside the
@@ -27,6 +28,10 @@ on:
         description: "Expected commit SHA of kazesu_ref (fail fast on mismatch)"
         required: false
         default: "3dbb958ac3a1f6209391bcce8d5eb8c9712a12e3"
+      enable_susfs:
+        description: "Integrate SUSFS (opt-in) - yes/no"
+        required: false
+        default: "no"
 
 env:
   KAZESU_API: https://api.github.com/repos/KazeSU/KazeSU
@@ -267,11 +272,35 @@ jobs:
           echo "ok: drivers/kernelsu integrated"
           git -C "$K" status --porcelain | head -20
 
+      # ------------------------------------------------------- SUSFS (opt-in)
+      # Kernel patch + KazeSU compat layer are vendored in susfs/.
+      - name: Integrate SUSFS
+        if: inputs.enable_susfs == 'yes'
+        working-directory: kernel_ws
+        run: |
+          set -euo pipefail
+          K="$PWD/development/kernel"
+          KERNEL_DIR="$K" KSU_DIR="$K/drivers/kernelsu" \
+            bash "$GITHUB_WORKSPACE/susfs/apply-susfs.sh"
+          python3 "$GITHUB_WORKSPACE/susfs/check-symbols.py" \
+            --kernel "$K" \
+            --ksu "$K/drivers/kernelsu" \
+            --patch "$GITHUB_WORKSPACE/susfs/susfs-6.1-fogos.patch"
+          grep -q 'obj-$(CONFIG_KSU_SUSFS) += susfs.o' "$K/fs/Makefile" \
+            || { echo "::error::fs/Makefile not wired to susfs.o"; exit 1; }
+          grep -q '^config KSU_SUSFS$' "$K/drivers/kernelsu/Kconfig" \
+            || { echo "::error::KSU_SUSFS Kconfig block missing"; exit 1; }
+          grep -q 'susfs_kz_compat.o' "$K/drivers/kernelsu/Kbuild" \
+            || { echo "::error::compat object not in KazeSU Kbuild"; exit 1; }
+          echo "ok: SUSFS integrated"
+
       # --------------------------------------------- gate 1: config (seconds)
       # Everything here is text processing. A stale KSU option or a missing
       # prerequisite must fail before the compile, not after an hour.
-      - name: Write config fragment (KPM on, no SUSFS, tracepoint hook)
+      - name: Write config fragment (KPM on, SUSFS optional, tracepoint hook)
         working-directory: kernel_ws
+        env:
+          ENABLE_SUSFS: ${{ inputs.enable_susfs }}
         run: |
           set -euo pipefail
           K=development/kernel
@@ -303,6 +332,23 @@ jobs:
             echo "CONFIG_KSU=y"
             echo "CONFIG_KSU_MANUAL_SU=y"
             echo "CONFIG_KPM=y"
+            if [ "$ENABLE_SUSFS" = "yes" ]; then
+              echo ""
+              echo "# SUSFS - safe subset (susfs/susfs-6.1-fogos.patch)"
+              echo "CONFIG_KSU_SUSFS=y"
+              echo "CONFIG_KSU_SUSFS_SUS_PATH=y"
+              echo "CONFIG_KSU_SUSFS_SUS_MOUNT=y"
+              echo "CONFIG_KSU_SUSFS_SUS_KSTAT=y"
+              echo "CONFIG_KSU_SUSFS_SPOOF_UNAME=y"
+              echo "CONFIG_KSU_SUSFS_ENABLE_LOG=y"
+              echo "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y"
+              echo "# CONFIG_KSU_SUSFS_SUS_MAP is not set"
+              echo "# CONFIG_KSU_SUSFS_OPEN_REDIRECT is not set"
+              echo "# CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG is not set"
+              echo "# CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER is not set"
+            else
+              echo "# CONFIG_KSU_SUSFS is not set"
+            fi
             echo ""
             echo "# CONFIG_WERROR is not set"
             echo "# CONFIG_MODULE_SIG_PROTECT is not set"
@@ -412,6 +458,8 @@ jobs:
 
       - name: Assert KSU/KPM config made it into final .config
         working-directory: kernel_ws
+        env:
+          ENABLE_SUSFS: ${{ inputs.enable_susfs }}
         run: |
           set -euo pipefail
           CFG=$(ls out/kernel/.config 2>/dev/null || ls out/.config 2>/dev/null || find out -maxdepth 3 -name .config 2>/dev/null | head -1 || true)
@@ -431,13 +479,37 @@ jobs:
             || { echo "::error::CONFIG_KPM=y absent - KPM not built in"; exit 1; }
           grep -q '^CONFIG_KALLSYMS_ALL=y' "$CFG" \
             || { echo "::error::CONFIG_KALLSYMS_ALL=y absent - KPM depends on it"; exit 1; }
-          if grep -qE '^CONFIG_(KSU_MANUAL_HOOK|KSU_SUSFS)=y' "$CFG"; then
-            echo "::error::KSU_MANUAL_HOOK/KSU_SUSFS leaked into root-only config"; exit 1
+          if grep -q '^CONFIG_KSU_MANUAL_HOOK=y' "$CFG"; then
+            echo "::error::manual hook leaked into config"; exit 1
           fi
           # v1.0.1 has no KSU_TRACEPOINT_HOOK symbol at all: the tracepoint hook
           # is the only hook shipped at this tag (the KPROBES dependency below
           # proves the tracepoint path can work). The choice appeared later.
-          echo "OK: KSU + manual su + KPM on, SUSFS/manual-hook off"
+          if [ "$ENABLE_SUSFS" = "yes" ]; then
+            for sym in KSU_SUSFS KSU_SUSFS_SUS_PATH KSU_SUSFS_SUS_MOUNT \
+                       KSU_SUSFS_SUS_KSTAT KSU_SUSFS_SPOOF_UNAME \
+                       KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS; do
+              grep -q "^CONFIG_${sym}=y" "$CFG" \
+                || { echo "::error::CONFIG_${sym}=y absent - SUSFS not compiled in"; exit 1; }
+            done
+            SUSFS_O=$(find out -path '*/fs/susfs.o' -print -quit 2>/dev/null || true)
+            test -n "$SUSFS_O" \
+              || { echo "::error::fs/susfs.o missing - kernel patch not applied"; exit 1; }
+            echo "ok: $SUSFS_O"
+            nm out/kernel/vmlinux 2>/dev/null | grep -qE ' [tTdD] susfs_init$' \
+              || { echo "::error::susfs_init absent from vmlinux"; exit 1; }
+            if nm out/kernel/vmlinux 2>/dev/null | grep -qE '^ +U ksu_'; then
+              echo "::error::undefined ksu_* symbols in vmlinux (compat layer incomplete)"
+              nm out/kernel/vmlinux 2>/dev/null | grep -E '^ +U ksu_' | head -20
+              exit 1
+            fi
+            echo "OK: SUSFS config + objects linked, no undefined ksu_* symbols"
+          else
+            if grep -q '^CONFIG_KSU_SUSFS=y' "$CFG"; then
+              echo "::error::CONFIG_KSU_SUSFS=y leaked into build without SUSFS"; exit 1
+            fi
+            echo "OK: KSU + manual su + KPM on, SUSFS/manual-hook off"
+          fi
 
           if grep -q '^CONFIG_MODULE_SIG_PROTECT=y' "$CFG"; then
             echo "::error::MODULE_SIG_PROTECT=y - vendor modules fail with EPERM"; exit 1
