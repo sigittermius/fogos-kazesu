@@ -45,7 +45,43 @@ collector error, ccache, dan ramdisk stock byte-per-byte lewat `repack_boot.py`.
   `kernelsu_init` ada di `vmlinux`, lalu `kpimg` di-inject ke `Image` dan
   vermagic `6.1.145-android14-0-sedona` dicek pada image final.
 
-## Cara flash (WAJIB dibaca — fogos / MBM-3.0)
+## KPM: kenapa `CONFIG_KPM` saja tidak cukup
+
+KPM di KazeSU terdiri dari dua lapis:
+
+1. **Glue KazeSU** (`CONFIG_KPM=y`) - objek `extension/kpm*` yang menyediakan
+   extension handler KPM. Tanpa ini manager langsung bilang tidak didukung.
+2. **KernelPatch (`kpimg`)** - fondasi yang menanam handler supercall di kernel
+   dengan mem-patch entry `__arm64_sys_truncate`. Glue KPM mem-probe handler itu
+   dan hanya melaporkan "supported" kalau ABI-nya cocok (ABI v2).
+
+Kalau hanya `CONFIG_KPM=y` yang diaktifkan, kernel tetap boot tapi manager
+menampilkan **KPM: Unsupported** karena probe KernelPatch gagal.
+
+Workflow ini meng-inject `kpimg` setelah kernel selesai di-build, dengan
+perintah yang sama seperti manager KazeSU saat patch on-device:
+
+```sh
+kptools -p -s 123 -i Image -k kpimg -o Image.kpm
+```
+
+Sumber tool di-pin ke commit `4ee085a3…` dari `SukiSU-Nova/SukiSU_patch`
+(`kpm/kptools-linux` dan `kpm/kpimg`). Karena KP menambah ~296 KB, `kernel_size`
+hasil build jadi lebih besar dari OEM - tetap boleh di-flash, karena MBM-3.0
+hanya menolak image yang kernelnya **lebih kecil** dari OEM.
+
+Bukti berhasil di perangkat (dmesg):
+
+```
+KP KernelPatch Version: e00
+KP KernelPatch Config: 2
+KP sukisu_kpm_supercall_install done: 0
+KernelSU: extension: registered handler for kpm (id=0, caps=0x0, min_api=0)
+```
+
+dan manager menampilkan KPM **supported**.
+
+## Cara flash (WAJIB dibaca - fogos / MBM-3.0)
 
 ### Ringkas
 
