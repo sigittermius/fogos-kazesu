@@ -542,16 +542,9 @@ jobs:
           set -euo pipefail
           REF="${{ inputs.kazesu_ref }}"
           fetch_apk() {
-            curl -fsSL --max-time 60 "$1" | python3 -c '
-import json, sys
-d = json.load(sys.stdin)
-for rel in (d if isinstance(d, list) else [d]):
-    for a in rel.get("assets", []):
-        if a["name"].endswith("arm64-v8a-release.apk"):
-            print(a["browser_download_url"])
-            raise SystemExit(0)
-raise SystemExit(1)
-'
+            curl -fsSL --max-time 60 "$1" \
+              | jq -r '(if type == "array" then .[] else . end) | .assets[]? | select(.name | endswith("arm64-v8a-release.apk")) | .browser_download_url' \
+              | head -n 1
           }
           URL=$(fetch_apk "https://api.github.com/repos/KazeSU/KazeSU/releases/tags/$REF" 2>/dev/null || true)
           if [ -z "$URL" ]; then
