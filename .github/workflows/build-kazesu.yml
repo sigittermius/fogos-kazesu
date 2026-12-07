@@ -334,7 +334,7 @@ jobs:
             echo "CONFIG_KPM=y"
             if [ "$ENABLE_SUSFS" = "yes" ]; then
               echo ""
-              echo "# SUSFS - safe subset (susfs/susfs-6.1-fogos.patch)"
+              echo "# SUSFS - full feature (susfs/susfs-6.1-fogos.patch)"
               echo "CONFIG_KSU_SUSFS=y"
               echo "CONFIG_KSU_SUSFS_SUS_PATH=y"
               echo "CONFIG_KSU_SUSFS_SUS_MOUNT=y"
@@ -342,10 +342,10 @@ jobs:
               echo "CONFIG_KSU_SUSFS_SPOOF_UNAME=y"
               echo "CONFIG_KSU_SUSFS_ENABLE_LOG=y"
               echo "CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y"
-              echo "# CONFIG_KSU_SUSFS_SUS_MAP is not set"
-              echo "# CONFIG_KSU_SUSFS_OPEN_REDIRECT is not set"
-              echo "# CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG is not set"
-              echo "# CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER is not set"
+              echo "CONFIG_KSU_SUSFS_SUS_MAP=y"
+              echo "CONFIG_KSU_SUSFS_OPEN_REDIRECT=y"
+              echo "CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y"
+              echo "CONFIG_KSU_SUSFS_PRIORITY_UID_FILTER=y"
             else
               echo "# CONFIG_KSU_SUSFS is not set"
             fi
@@ -488,7 +488,10 @@ jobs:
           if [ "$ENABLE_SUSFS" = "yes" ]; then
             for sym in KSU_SUSFS KSU_SUSFS_SUS_PATH KSU_SUSFS_SUS_MOUNT \
                        KSU_SUSFS_SUS_KSTAT KSU_SUSFS_SPOOF_UNAME \
-                       KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS; do
+                       KSU_SUSFS_ENABLE_LOG KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
+                       KSU_SUSFS_SUS_MAP \
+                       KSU_SUSFS_OPEN_REDIRECT KSU_SUSFS_PRIORITY_UID_FILTER \
+                       KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG; do
               grep -q "^CONFIG_${sym}=y" "$CFG" \
                 || { echo "::error::CONFIG_${sym}=y absent - SUSFS not compiled in"; exit 1; }
             done

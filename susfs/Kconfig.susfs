@@ -1,18 +1,18 @@
 config KSU_SUSFS
-	bool "SUSFS Inline Hook (kernel-side patch, subset aman)"
+	bool "SUSFS Inline Hook (kernel-side patch, full feature)"
 	depends on KSU && THREAD_INFO_IN_TASK && 64BIT
 	help
 	  Patch kernel dengan SUSFS (susfs4ksu, GKI android14-6.1) lewat
-	  susfs/susfs-6.1-fogos.patch. Simbol yang tidak ada di SukiSU-Nova
-	  disediakan oleh susfs/susfs_nova_compat.c.
+	  susfs/susfs-6.1-fogos.patch. Simbol yang tidak ada di KazeSU
+	  disediakan oleh susfs/susfs_kz_compat.c.
 
-	  Subset dasar: SUS_PATH, SUS_MOUNT, SUS_KSTAT, SPOOF_UNAME,
-	  HIDE_KSU_SUSFS_SYMBOLS. SUS_MAP, OPEN_REDIRECT dan
-	  PRIORITY_UID_FILTER opsional: SUS_MAP menyentuh mm/memory.c dan
-	  task_mmu.c (paling rawan), OPEN_REDIRECT bersifat eksperimental.
-	  SPOOF_CMDLINE_OR_BOOTCONFIG tetap tidak diaktifkan.
+	  Semua opsi SUSFS diaktifkan: SUS_PATH, SUS_MOUNT, SUS_KSTAT,
+	  SPOOF_UNAME, HIDE_KSU_SUSFS_SYMBOLS, SUS_MAP, OPEN_REDIRECT,
+	  PRIORITY_UID_FILTER dan SPOOF_CMDLINE_OR_BOOTCONFIG.
+	  Catatan: SUS_MAP menyentuh mm/memory.c dan task_mmu.c (paling rawan),
+	  OPEN_REDIRECT bersifat eksperimental.
 
-menu "KernelSU - SUSFS (subset aman)"
+menu "KernelSU - SUSFS (full feature)"
 	depends on KSU_SUSFS
 
 config KSU_SUSFS_SUS_PATH
@@ -53,6 +53,15 @@ config KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS
 	default y
 	help
 	  Sembunyikan simbol ksu/susfs dari /proc/kallsyms.
+
+config KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG
+	bool "Enable to spoof /proc/bootconfig (gki) or /proc/cmdline (non-gki)"
+	depends on KSU_SUSFS
+	default y
+	help
+	  - Spoof the output of /proc/bootconfig (gki) or /proc/cmdline (non-gki)
+	    with a user-defined file.
+	  - Effective on all processes.
 
 config KSU_SUSFS_OPEN_REDIRECT
 	bool "Enable to redirect a path to be opened with another path (experimental)"
