@@ -52,8 +52,19 @@ jobs:
         run: |
           set -euo pipefail
           echo "resolving $REF ..."
-          RESOLVED=$(curl -fsSL --max-time 30 "$KAZESU_API/commits/$REF" \
-            | python3 -c 'import json,sys; print(json.load(sys.stdin)["sha"])')
+          # git ls-remote uses the git smart HTTP endpoint, not the REST API:
+          # unauthenticated api.github.com calls from shared runners can return
+          # 403 when the runner IP pool is rate-limited. Prefer the peeled tag
+          # (^{}) so an annotated tag resolves to its commit, not the tag object.
+          RESOLVED=$(git ls-remote https://github.com/KazeSU/KazeSU.git \
+            "refs/tags/$REF^{}" "refs/tags/$REF" "refs/heads/$REF" \
+            | awk -v ref="$REF" \
+              '$2 == "refs/tags/" ref "^{}" {peeled=$1} \
+               $2 == "refs/tags/" ref {tag=$1} \
+               $2 == "refs/heads/" ref {head=$1} \
+               END {print (peeled ? peeled : (tag ? tag : head))}')
+          test -n "$RESOLVED" \
+            || { echo "::error::cannot resolve $REF via git ls-remote"; exit 1; }
           echo "resolved: $RESOLVED"
           if [ -n "$SHA" ] && [ "$RESOLVED" != "$SHA" ]; then
             echo "::error::$REF resolves to $RESOLVED, expected $SHA"
